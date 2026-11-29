@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyPrint — Student PDF & PPT Print Compressor</title>
+  <!-- Load pdf-lib directly from CDN for client-side vector PDF manipulation -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 24px 16px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.6rem;
+    }
+
+    p.subtitle {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+
+    .upload-box {
+      border: 2px dashed #94a3b8;
+      border-radius: 12px;
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+      background: #f1f5f9;
+      margin-bottom: 24px;
+    }
+
+    .upload-box:hover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .upload-box input {
+      display: none;
+    }
+
+    .file-info {
+      margin-top: 10px;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .grid-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 560px) {
+      .grid-controls {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #334155;
+    }
+
+    select, input[type="number"] {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+
+    .checkbox-row {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+      padding: 12px;
+      background: #f8fafc;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .checkbox-row label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    .summary-banner {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+      padding: 14px 16px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    button.btn-primary {
+      width: 100%;
+      padding: 14px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    button.btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    button.btn-primary:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    .tip {
+      margin-top: 18px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      padding: 12px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>StudyPrint — PDF & PPT Print Optimizer</h1>
+    <p class="subtitle">
+      Convert bulky 30–40 page lecture slides into compact, razor-sharp A4 sheets for cheap printing and distraction-free studying.
+    </p>
+
+    <label class="upload-box" id="dropZone">
+      <input type="file" id="pdfInput" accept="application/pdf" />
+      <div><strong>Click to upload your Lecture PDF</strong> or drag & drop here</div>
+      <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">
+        100% private — processed locally on your device
+      </div>
+      <div class="file-info" id="fileInfo"></div>
+    </label>
+
+    <div class="grid-controls">
+      <div class="control-group">
+        <label for="modeSelect">Compression Mode</label>
+        <select id="modeSelect">
+          <option value="per_page">Choose slides per A4 page</option>
+          <option value="target_pages">Target exact total pages</option>
+        </select>
+      </div>
+
+      <div class="control-group" id="perPageGroup">
+        <label for="layoutSelect">Slides per Single Side (A4)</label>
+        <select id="layoutSelect">
+          <option value="1x2">2 Slides Vertically (Best for Portrait)</option>
+          <option value="1x3" selected>3 Slides Vertically (Ideal for PPTs)</option>
+          <option value="2x2">4 Slides Grid (2 × 2)</option>
+          <option value="2x3">6 Slides Grid (2 × 3 — Maximum Savings)</option>
+          <option value="2x4">8 Slides Grid (2 × 4 — Micro Cheat-Sheet)</option>
+        </select>
+      </div>
+
+      <div class="control-group" id="targetPagesGroup" style="display: none;">
+        <label for="targetPagesInput">Desired Final Page Count</label>
+        <input type="number" id="targetPagesInput" min="1" max="100" value="6" />
+      </div>
+
+      <div class="control-group">
+        <label for="orientationSelect">Output Paper Orientation</label>
+        <select id="orientationSelect">
+          <option value="portrait" selected>Portrait (Vertical Stack)</option>
+          <option value="landscape">Landscape (Wide Side-by-Side)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="marginInput">Page Margin (mm)</label>
+        <input type="number" id="marginInput" min="0" max="25" value="6" />
+      </div>
+    </div>
+
+    <div class="checkbox-row">
+      <label>
+        <input type="checkbox" id="drawBorders" checked />
+        Draw thin borders around each slide (helps reading separation)
+      </label>
+    </div>
+
+    <div class="summary-banner" id="summaryBanner"></div>
+
+    <button class="btn-primary" id="convertBtn" disabled>
+      Generate Print-Ready PDF
+    </button>
+
+    <div class="tip">
+      <strong>Pro Print Tip:</strong> When printing the downloaded PDF at a print shop or home printer, select <strong>"Print on Both Sides (Duplex / Back-to-Back)"</strong>. A 36-page PPT set to <em>3 slides per page</em> becomes 12 pages—printed back-to-back, that is just <strong>6 sheets of paper</strong>!
+    </div>
+  </div>
+
+  <script>
+    const { PDFDocument, rgb } = PDFLib;
+
+    let loadedPdfBytes = null;
+    let totalOriginalPages = 0;
+    let originalFileName = "study-notes";
+
+    const pdfInput = document.getElementById("pdfInput");
+    const fileInfo = document.getElementById("fileInfo");
+    const modeSelect = document.getElementById("modeSelect");
+    const perPageGroup = document.getElementById("perPageGroup");
+    const targetPagesGroup = document.getElementById("targetPagesGroup");
+    const layoutSelect = document.getElementById("layoutSelect");
+    const targetPagesInput = document.getElementById("targetPagesInput");
+    const orientationSelect = document.getElementById("orientationSelect");
+    const marginInput = document.getElementById("marginInput");
+    const drawBordersCheckbox = document.getElementById("drawBorders");
+    const summaryBanner = document.getElementById("summaryBanner");
+    const convertBtn = document.getElementById("convertBtn");
+
+    modeSelect.addEventListener("change", () => {
+      if (modeSelect.value === "per_page") {
+        perPageGroup.style.display = "flex";
+        targetPagesGroup.style.display = "none";
+      } else {
+        perPageGroup.style.display = "none";
+        targetPagesGroup.style.display = "flex";
+      }
+      updateSummary();
+    });
+
+    [layoutSelect, targetPagesInput, orientationSelect].forEach(el => {
+      el.addEventListener("change", updateSummary);
+      el.addEventListener("input", updateSummary);
+    });
+
+    pdfInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      originalFileName = file.name.replace(/\.pdf$/i, "");
+      const arrayBuffer = await file.arrayBuffer();
+      loadedPdfBytes = arrayBuffer;
+
+      const srcDoc = await PDFDocument.load(loadedPdfBytes);
+      totalOriginalPages = srcDoc.getPageCount();
+
+      fileInfo.textContent = `Loaded: ${file.name} (${totalOriginalPages} pages)`;
+      targetPagesInput.value = Math.max(1, Math.ceil(totalOriginalPages / 4));
+      convertBtn.disabled = false;
+      updateSummary();
+    });
+
+    function getGridDimensions() {
+      if (modeSelect.value === "per_page") {
+        const [cols, rows] = layoutSelect.value.split("x").map(Number);
+        return { cols, rows };
+      } else {
+        const target = Math.max(1, parseInt(targetPagesInput.value) || 1);
+        const neededPerPage = Math.ceil(totalOriginalPages / target);
+        // Automatically choose clean vertical/grid layout
+        if (neededPerPage <= 1) return { cols: 1, rows: 1 };
+        if (neededPerPage === 2) return { cols: 1, rows: 2 };
+        if (neededPerPage === 3) return { cols: 1, rows: 3 };
+        if (neededPerPage <= 4) return { cols: 2, rows: 2 };
+        if (neededPerPage <= 6) return { cols: 2, rows: 3 };
+        if (neededPerPage <= 8) return { cols: 2, rows: 4 };
+        const cols = Math.ceil(Math.sqrt(neededPerPage));
+        const rows = Math.ceil(neededPerPage / cols);
+        return { cols, rows };
+      }
+    }
+
+    function updateSummary() {
+      if (!totalOriginalPages) return;
+      const { cols, rows } = getGridDimensions();
+      const perSheet = cols * rows;
+      const finalPages = Math.ceil(totalOriginalPages / perSheet);
+      const physicalSheets = Math.ceil(finalPages / 2);
+
+      summaryBanner.style.display = "block";
+      summaryBanner.innerHTML = `
+        <strong>Compression Plan:</strong> ${totalOriginalPages} original pages &rarr;
+        <strong>${finalPages} PDF pages</strong> (${perSheet} slides/page in a ${cols}&times;${rows} layout).<br/>
+        Back-to-back printing requires only <strong>${physicalSheets} physical sheet(s)</strong>!
+      `;
+    }
+
+    convertBtn.addEventListener("click", async () => {
+      if (!loadedPdfBytes) return;
+      convertBtn.disabled = true;
+      convertBtn.textContent = "Building sharp vector PDF...";
+
+      try {
+        const srcDoc = await PDFDocument.load(loadedPdfBytes);
+        const outDoc = await PDFDocument.create();
+
+        // Standard A4 dimensions in points (72 dpi)
+        const A4_WIDTH = 595.28;
+        const A4_HEIGHT = 841.89;
+        const isLandscape = orientationSelect.value === "landscape";
+        const pageWidth = isLandscape ? A4_HEIGHT : A4_WIDTH;
+        const pageHeight = isLandscape ? A4_WIDTH : A4_HEIGHT;
+
+        const { cols, rows } = getGridDimensions();
+        const perPage = cols * rows;
+        const marginPts = (parseFloat(marginInput.value) || 0) * 2.83465; // mm to pt
+        const gapPts = 6;
+
+        const usableWidth = pageWidth - marginPts * 2 - gapPts * (cols - 1);
+        const usableHeight = pageHeight - marginPts * 2 - gapPts * (rows - 1);
+        const cellWidth = usableWidth / cols;
+        const cellHeight = usableHeight / rows;
+
+        const embeddedPages = await outDoc.embedPages(srcDoc.getPages());
+
+        for (let i = 0; i < embeddedPages.length; i += perPage) {
+          const outPage = outDoc.addPage([pageWidth, pageHeight]);
+
+          for (let j = 0; j < perPage && i + j < embeddedPages.length; j++) {
+            const embPage = embeddedPages[i + j];
+            const col = j % cols;
+            const row = Math.floor(j / cols);
+
+            // Calculate cell top-left in PDF coordinates (origin is bottom-left)
+            const cellX = marginPts + col * (cellWidth + gapPts);
+            const cellY = pageHeight - marginPts - (row + 1) * cellHeight - row * gapPts;
+
+            // Preserve aspect ratio inside the cell
+            const scale = Math.min(cellWidth / embPage.width, cellHeight / embPage.height);
+            const drawWidth = embPage.width * scale;
+            const drawHeight = embPage.height * scale;
+
+            // Center slide inside its cell
+            const offsetX = cellX + (cellWidth - drawWidth) / 2;
+            const offsetY = cellY + (cellHeight - drawHeight) / 2;
+
+            outPage.drawPage(embPage, {
+              x: offsetX,
+              y: offsetY,
+              width: drawWidth,
+              height: drawHeight,
+            });
+
+            if (drawBordersCheckbox.checked) {
+              outPage.drawRectangle({
+                x: offsetX,
+                y: offsetY,
+                width: drawWidth,
+                height: drawHeight,
+                borderColor: rgb(0.75, 0.75, 0.75),
+                borderWidth: 0.6,
+              });
+            }
+          }
+        }
+
+        const pdfBytes = await outDoc.save();
+        const blob = new Blob([pdfBytes], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${originalFileName}_StudyPrint_${cols}x${rows}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        alert("Error processing PDF: " + err.message);
+      } finally {
+        convertBtn.disabled = false;
+        convertBtn.textContent = "Generate Print-Ready PDF";
+      }
+    });
+  </script>
+</body>
+</html>
